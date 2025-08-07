@@ -140,7 +140,7 @@ export const getMovieDetails = async (id: number): Promise<MovieDetail> => {
     description: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nullam auctor, nisl eget ultricies lacinia, nisl nisl aliquet nisl, eget ultricies nisl nisl eget nisl. Nullam auctor, nisl eget ultricies lacinia, nisl nisl aliquet nisl, eget ultricies nisl nisl eget nisl.',
     director: 'Jane Director',
     cast: ['Actor One', 'Actor Two', 'Actor Three'],
-    videoUrl: 'https://d23dyxeqlo5psv.cloudfront.net/big_buck_bunny.mp4', // Example video URL
+    videoUrl: 'http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4', // Example video URL
     isInWatchlist: Math.random() > 0.5, // Random for demo
     hasAds: !movie.isFree,
     ads: mockAds,

@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft, Heart, Share2, Play, Star, Clock, Download } from 'lucide-react-native';
-import { Video, ResizeMode } from 'expo-av';
+import { Video, ResizeMode, AVPlaybackStatus } from 'expo-av';
 import { COLORS } from '@/constants/Colors';
 import { MovieDetail } from '@/types/movie';
 import { getMovieDetails } from '@/services/movieService';
@@ -26,6 +26,7 @@ export default function MovieDetailScreen() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [showAd, setShowAd] = useState(false);
   const [currentAdIndex, setCurrentAdIndex] = useState(0);
+  const [videoError, setVideoError] = useState<string | null>(null);
   
   useEffect(() => {
     const fetchMovieDetails = async () => {
@@ -36,7 +37,6 @@ export default function MovieDetailScreen() {
         const movieData = await getMovieDetails(parseInt(id as string));
         setMovie(movieData);
         
-        // Check if movie is in user's watchlist
         if (isAuthenticated && movieData) {
           setIsInWatchlist(movieData.isInWatchlist || false);
         }
@@ -76,7 +76,6 @@ export default function MovieDetailScreen() {
       return;
     }
     
-    // Show ad before playback (if applicable)
     if (movie?.hasAds && !isPlaying) {
       setShowAd(true);
       return;
@@ -85,10 +84,36 @@ export default function MovieDetailScreen() {
     setIsPlaying(true);
     try {
       if (videoRef.current) {
-        await videoRef.current.playAsync();
+        const status = await videoRef.current.getStatusAsync();
+        if (status.isLoaded) {
+          if (status.isPlaying) {
+            await videoRef.current.pauseAsync();
+          } else {
+            await videoRef.current.playAsync();
+          }
+        } else {
+          await videoRef.current.loadAsync(
+            { uri: movie?.videoUrl },
+            { shouldPlay: true },
+            false
+          );
+        }
       }
     } catch (error) {
       console.error('Error playing video:', error);
+      setVideoError('Failed to play video. Please try again.');
+    }
+  };
+  
+  const handleVideoError = (error: string) => {
+    setVideoError(error);
+    setIsPlaying(false);
+  };
+  
+  const handleVideoStatus = (status: AVPlaybackStatus) => {
+    if (!status.isLoaded) {
+      // Video failed to load
+      handleVideoError('Failed to load video');
     }
   };
   
@@ -96,7 +121,6 @@ export default function MovieDetailScreen() {
     setShowAd(false);
     setIsPlaying(true);
     
-    // Play video after ad
     if (videoRef.current) {
       videoRef.current.playAsync();
     }
@@ -116,11 +140,9 @@ export default function MovieDetailScreen() {
     }
     
     setIsInWatchlist(!isInWatchlist);
-    // Add API call to update watchlist
   };
   
   const handleShare = () => {
-    // Share functionality
     Alert.alert('Share', 'Sharing functionality would be implemented here');
   };
   
@@ -141,7 +163,8 @@ export default function MovieDetailScreen() {
             useNativeControls
             resizeMode={ResizeMode.CONTAIN}
             isLooping={false}
-            shouldPlay={true}
+            onPlaybackStatusUpdate={handleVideoStatus}
+            onError={() => handleVideoError('Error playing video')}
           />
         ) : (
           <Image 
@@ -157,19 +180,32 @@ export default function MovieDetailScreen() {
           </TouchableOpacity>
         )}
         
-        {/* Back button (only show when not playing) */}
         {!isPlaying && (
           <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
             <ArrowLeft color={COLORS.textPrimary} size={24} />
           </TouchableOpacity>
         )}
         
-        {/* Ad Overlay */}
         {showAd && (
           <AdOverlay 
             adData={movie.ads?.[currentAdIndex]} 
             onComplete={handleAdComplete} 
           />
+        )}
+        
+        {videoError && (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{videoError}</Text>
+            <TouchableOpacity 
+              style={styles.retryButton}
+              onPress={() => {
+                setVideoError(null);
+                handlePlayback();
+              }}
+            >
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
         )}
       </View>
       
@@ -402,5 +438,34 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Regular',
     fontSize: 14,
     color: COLORS.textSecondary,
+  },
+  errorContainer: {
+    position: 'absolute',
+    top: '50%',
+    left: 16,
+    right: 16,
+    transform: [{ translateY: -50 }],
+    backgroundColor: 'rgba(0,0,0,0.8)',
+    padding: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  errorText: {
+    fontFamily: 'Inter-Regular',
+    fontSize: 14,
+    color: COLORS.textPrimary,
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  retryButton: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 24,
+    paddingVertical: 8,
+    borderRadius: 4,
+  },
+  retryButtonText: {
+    fontFamily: 'Inter-Medium',
+    fontSize: 14,
+    color: COLORS.background,
   },
 });
